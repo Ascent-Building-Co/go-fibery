@@ -1,0 +1,20 @@
+{
+  "appId": "6a67df575c712d10c7c01ee7",
+  "timezone": null,
+  "filter": {},
+  "externalRefs": [
+    {
+      "ref": "b11240e0-7d82-11f1-bf59-1d3c052c666f",
+      "type": "fibery/app"
+    }
+  ],
+  "id": "6a6e7b97457e298ac5b81f32",
+  "accountId": "6a6e7b867c542034bddf66f5",
+  "spaceId": "63991dfce0a3c45e5b6b3704",
+  "types": ["flower", "regionPrice"],
+  "authId": "token",
+  "isWebhookEnabled": false,
+  "owner": {
+    "externalId": "5af2db22-b47e-43e7-b8cb-3e77ddc9c3e7"
+  }
+}

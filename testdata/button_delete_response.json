@@ -1,0 +1,29 @@
+{
+  "lastRun": {
+    "status": "COMPLETED",
+    "startDate": "2026-08-01T20:03:36.436Z"
+  },
+  "name": "Button",
+  "type": "BUTTON",
+  "enabled": true,
+  "accountName": "ascent.fibery.io",
+  "ownerId": "5af2db22-b47e-43e7-b8cb-3e77ddc9c3e7",
+  "typeId": "019fa4c9-daca-72eb-8123-9e8337eae109",
+  "actions": [
+    {
+      "id": "71ef0cca-833d-47d2-9213-25032b0143c6",
+      "action": "script-019fa4c9-daca-72eb-8123-9e8337eae109",
+      "ownerId": "5af2db22-b47e-43e7-b8cb-3e77ddc9c3e7",
+      "args": {
+        "script": {"type": "value", "value": "console.log('hi')\n"}
+      },
+      "app": "fibery"
+    }
+  ],
+  "color": null,
+  "icon": null,
+  "triggers": [],
+  "created": "2026-08-01T20:02:44.192Z",
+  "rank": 0,
+  "id": "6a6e50e4f8da9cf23df2c131"
+}

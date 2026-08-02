@@ -1,0 +1,37 @@
+{
+  "name": "Automation Rule",
+  "type": "AUTO",
+  "enabled": true,
+  "accountName": "example.fibery.io",
+  "ownerId": "OWNERID",
+  "typeId": "TYPEID",
+  "actions": [
+    {
+      "meta": { "name": "Notify Users" },
+      "action": "fibery-notify-users-TYPEID",
+      "args": {
+        "subject": { "type": "value", "value": "banana" },
+        "message": { "type": "value", "value": "asdasdasdd" },
+        "notify_author": { "type": "value", "value": true },
+        "no_empty_send": { "type": "value", "value": true }
+      },
+      "id": "ACTIONID",
+      "ownerId": "OWNERID",
+      "app": "fibery"
+    }
+  ],
+  "triggers": [
+    {
+      "trigger": "updated",
+      "app": "fibery",
+      "args": { "updatedField": ["FIELD_U"] },
+      "id": "TRIGGERID"
+    }
+  ],
+  "lastRun": { "status": "NOT STARTED" },
+  "color": null,
+  "icon": null,
+  "created": "2026-07-31T19:00:42.360Z",
+  "monthlyStats": [],
+  "id": "RULEID"
+}

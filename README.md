@@ -1,0 +1,214 @@
+# go-fibery
+
+A Go SDK for the [Fibery.io](https://fibery.io) HTTP API.
+
+It implements the documented core API — **Schema, Entities, Views, Webhooks, and
+History** — plus undocumented-but-observable endpoints for **Automation Rules &
+Buttons** and triggering **External Integration syncs**. Endpoints that are not
+part of Fibery's public API are marked clearly in their doc comments and may
+change without notice.
+
+```go
+import "github.com/tommyhedley/go-fibery"
+
+c := fibery.New("myco.fibery.io", os.Getenv("FIBERY_API_KEY"))
+```
+
+`New` accepts options: `WithHTTPClient`, `WithBaseURL` (point at a test server),
+`WithDelay` (fixed pre-request pause), and `WithRetries`. Auth uses the
+`Authorization: Token <key>` scheme. The transport retries `429`/`5xx` with
+exponential backoff; Fibery rate-limits at 3 req/s per token and 7 req/s per
+workspace.
+
+## Errors
+
+- **`*APIError`** — a non-200 HTTP response (`Status`, `Method`, `Path`, `Body`).
+- **`*CommandError`** — an individual `/api/commands` command reported
+  `success:false` while the HTTP status was 200 (`Command`, `Index`, `Result`).
+- **`*RPCError`** — a JSON-RPC error from the Views endpoint.
+
+## Schema
+
+```go
+schema, err := c.Schema(ctx)
+flower := schema.TypeByName("Garden/Flower")
+name := flower.Field("Garden/Name")
+_ = name.Required() // metadata helpers: Readonly/Required/Collection/Secured, etc.
+
+// Fibery has no spaces/apps endpoint — spaces and user databases are derived
+// from the schema:
+spaces := schema.Spaces()      // distinct space names
+dbs := schema.Databases()      // domain, non-platform, non-deleted types
+```
+
+## Schema mutation (creating databases & fields)
+
+Create databases and fields via typed builders — the batch/enum/relation/UUID
+mechanics are handled for you (`schema.type/create`, `schema.field/create`,
+`schema.enum/create`, wrapped in `fibery.schema/batch` / `fibery.command/batch`).
+
+```go
+// Create a database (the space must already exist):
+err := c.CreateDatabase(ctx, fibery.DatabaseSpec{
+    Name:  "Garden/Flower",
+    Color: "#4CAF50",
+    Fields: []fibery.FieldSpec{fibery.TextField("Garden/Species")},
+})
+
+// Add fields of any kind:
+err = c.AddFields(ctx, "Garden/Flower",
+    fibery.DecimalField("Garden/Budget", fibery.MoneyFormat("USD", 2)),
+    fibery.CheckboxField("Garden/Done"),
+    fibery.SingleSelectField("Garden/Priority",
+        []fibery.SelectOption{{Name: "Low", Color: "#4CAF50"}, {Name: "High", Color: "#F44336"}},
+        fibery.DefaultOption("Low"), fibery.Required()),
+    fibery.MultiSelectField("Garden/Tags", []fibery.SelectOption{{Name: "A"}, {Name: "B"}}),
+    fibery.RelationField("Garden/Regions", "Garden/Region", fibery.OneToMany, "Garden/Flower"),
+    fibery.RichTextField("Garden/Bio"),
+    fibery.FilesField("Garden/Photos"),
+)
+```
+
+Field constructors: `TextField` (with `UIType("email"|"url"|"phone")`), `IntField`,
+`DecimalField` (`MoneyFormat`/`PercentFormat`/`NumberUnit`/`ThousandSeparator`),
+`CheckboxField`, `DateField`/`DateTimeField`/`DateRangeField`/`DateTimeRangeField`,
+`LocationField`, `EmojiField`, `JSONField`, `SingleSelectField`/`MultiSelectField`,
+`RelationField` (`OneToOne`/`OneToMany`/`ManyToOne`/`ManyToMany`), `RichTextField`,
+`FilesField`. Common options: `Required()`, `ReadOnly()`, `Unique()`, `Title()`,
+`DefaultValue()`, `Describe()`, `WithMeta(key, val)` (escape hatch).
+
+Admin: `RenameType`, `DeleteType`, `RenameField`, `DeleteField`, `SetFieldMeta`,
+`InstallMixins(map[string][]string{"Garden/Flower": {fibery.MixinRank}})`.
+
+**Opt-in validation** — check against the live schema before sending (holder exists,
+no duplicate field, relation target exists, legal names). Off by default:
+
+```go
+err := c.ValidateAndAddFields(ctx, "Garden/Flower", fields...)   // fetch schema, validate, add
+err := c.ValidateAndCreateDatabase(ctx, spec)
+// or validate a spec you already have against a schema you already fetched:
+err := spec.Validate(schema)
+err := fibery.TextField("Garden/X").Validate(schema, "Garden/Flower")
+```
+
+## Entities
+
+Entities are dynamic maps (`fibery.Entity = map[string]any`) keyed by
+fully-qualified field name. Use `QueryInto[T]` for typed decoding.
+
+```go
+rows, err := c.QueryEntities(ctx, fibery.Query{
+    From:   "Garden/Flower",
+    Select: []any{"fibery/id", "Garden/Name"},
+    Where:  []any{">", []any{"Garden/Height"}, "$h"},
+    Limit:  100,
+}, map[string]any{"$h": "1.5"})
+
+// Typed:
+type Flower struct {
+    ID   string `json:"fibery/id"`
+    Name string `json:"Garden/Name"`
+}
+typed, err := fibery.QueryInto[Flower](ctx, c, q, nil)
+
+// Paginate a large result set:
+all, err := c.QueryAll(ctx, q, nil, 1000)
+
+// CRUD + batch + upsert:
+created, err := c.CreateEntity(ctx, "Garden/Flower", fibery.Entity{"Garden/Name": "Rose"})
+_, err = c.UpdateEntity(ctx, "Garden/Flower", fibery.Entity{"fibery/id": id, "Garden/Name": "Daisy"})
+err = c.DeleteEntity(ctx, "Garden/Flower", id)
+_, err = c.CreateEntities(ctx, "Garden/Flower", batch)
+_, err = c.UpsertEntities(ctx, "Garden/Flower", "Garden/Name", fibery.ConflictUpdateLatest, batch)
+```
+
+Collection and rich-text fields cannot be set at create time — update them after
+creation.
+
+## History
+
+```go
+page, err := c.SearchHistory(ctx, fibery.HistorySearch{
+    Where: []fibery.HistoryFilter{{Field: "typeId", Operator: "=", Value: dbID}},
+    Limit: 50,
+})
+// Or follow the cursor to the end:
+all, err := c.SearchHistoryAll(ctx, fibery.HistorySearch{Limit: 50})
+```
+
+## Views
+
+```go
+views, err := c.QueryViews(ctx, fibery.ViewFilter{})
+_, err = c.CreateViews(ctx, []fibery.View{{Name: "Board", Type: "board"}})
+err = c.UpdateViews(ctx, []fibery.ViewUpdate{{ID: id, Values: map[string]any{"fibery/name": "New"}}})
+err = c.DeleteViews(ctx, []string{id})
+// Escape hatch for unmodeled methods:
+raw, err := c.ViewsCall(ctx, "some-method", params)
+```
+
+## Webhooks
+
+```go
+hooks, err := c.ListWebhooks(ctx)
+wh, err := c.CreateWebhook(ctx, "https://example.com/hook", "Garden/Flower")
+err = c.DeleteWebhook(ctx, wh.ID)
+
+// Parse an incoming delivery in your own handler:
+payload, err := fibery.ParseWebhookPayload(bodyBytes)
+```
+
+## Automations (undocumented)
+
+```go
+rules, err := c.ListAutomations(ctx, fibery.Rules, typeID)
+btn, err := c.CreateButton(ctx, typeID, fibery.Automation{Name: "Do it", Actions: acts})
+rule, err := c.CreateRule(ctx, typeID, fibery.Automation{Name: "On change", Triggers: trigs, Actions: acts})
+_, err = c.UpdateAutomation(ctx, fibery.Rules, rule)
+err = c.SetEnabled(ctx, fibery.Rules, rule.ID, false)
+err = c.DeleteAutomation(ctx, fibery.Rules, rule.ID) // SPECULATIVE endpoint — see doc comment
+```
+
+## External Integration sync (undocumented)
+
+Sync sources are discovered from the schema — every synced database carries its
+source in `Type.SyncSource()`:
+
+```go
+schema, _ := c.Schema(ctx)
+for _, src := range schema.SyncSources() { // distinct sources + the DBs they feed
+    fmt.Println(src.ID, src.AppName, src.Types)
+}
+
+// Trigger a run (the source id is all that's needed), then poll for completion:
+_, err := c.TriggerSync(ctx, src.ID, fibery.SyncOptions{ForceFullSync: false})
+status, err := c.GetSyncStatus(ctx, src.ID) // status.State, status.Message, status.Stats
+
+// Optional: inspect the vizydrop source object (target Fibery app, account, etc.)
+detail, _ := c.GetSyncSource(ctx, src.ID)
+_ = detail.FiberyAppRef() // target Fibery app id — informational only
+```
+
+> **Note (undocumented):** these endpoints are observed from the web app, not
+> part of the public API. `TriggerSync` returns only the initial `State`; poll
+> `GetSyncStatus`. `vizydrop` is Fibery's internal sync engine. The web app also
+> sends an `app` object in the trigger body, but it is ignored — verified by
+> probing — so this SDK omits it and keys the run off the source id alone.
+
+## Testing
+
+Unit and fixture tests run with no network:
+
+```sh
+go test ./...
+```
+
+Live integration tests run against a real (throwaway) workspace behind the
+`integration` build tag:
+
+```sh
+FIBERY_DOMAIN=myco.fibery.io FIBERY_API_KEY=xxx FIBERY_TEST_TYPE=Testing/Task \
+  go test -tags=integration -run Integration -v
+```
+
+See `integration_test.go` for the full list of supported environment variables.

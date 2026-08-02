@@ -1,0 +1,46 @@
+{
+  "items": [
+    {
+      "id": "120659039",
+      "action": "fibery.entity/update",
+      "date": "2026-07-30T12:00:00.000Z",
+      "schemaVersion": 22782,
+      "sequenceId": "18740668",
+      "type": {
+        "id": "1e1d96c0-5dcb-11e8-90b6-c6e140253257",
+        "name": "Garden/Flower",
+        "title": "Flower",
+        "exist": true,
+        "softDeleted": false
+      },
+      "entity": {
+        "id": "d7cea490-354d-11eb-9bfa-a53706ca0a40",
+        "name": "Rose",
+        "exist": true,
+        "softDeleted": false,
+        "publicId": "2797"
+      },
+      "author": {
+        "id": "79f2f29b-9a45-4e30-9ba6-b785f10c78ec",
+        "name": "Eugene Kisel",
+        "exist": true,
+        "publicId": "1210"
+      },
+      "changedValues": [
+        {
+          "field": {
+            "id": "56cba110-5dcb-11e8-90b6-c6e140253257",
+            "name": "workflow/state",
+            "title": "State"
+          },
+          "currentValue": {"id": "5715c970-5dcb-11e8-90b6-c6e140253257", "name": "In Progress"},
+          "previousValue": {"id": "c9cfb7f0-a45d-11ec-b0b9-197891c72881", "name": "Next"}
+        }
+      ]
+    }
+  ],
+  "nextPage": {
+    "hasNext": true,
+    "sinceItem": "120550073"
+  }
+}

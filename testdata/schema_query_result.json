@@ -1,0 +1,89 @@
+{
+  "fibery/id": "00000000-0000-0000-0000-000000000000",
+  "fibery/types": [
+    {
+      "fibery/id": "019fb960-f6e3-7262-8433-114b15bfd66a",
+      "fibery/name": "Garden/Flower",
+      "fibery/meta": {
+        "fibery/domain?": true,
+        "fibery/secured?": false
+      },
+      "fibery/fields": [
+        {
+          "fibery/id": "f0000000-0000-0000-0000-000000000001",
+          "fibery/name": "fibery/id",
+          "fibery/type": "fibery/uuid",
+          "fibery/meta": {
+            "fibery/readonly?": true,
+            "fibery/required?": true
+          }
+        },
+        {
+          "fibery/id": "f0000000-0000-0000-0000-000000000002",
+          "fibery/name": "Garden/Name",
+          "fibery/type": "fibery/text",
+          "fibery/meta": {
+            "fibery/required?": true
+          }
+        },
+        {
+          "fibery/id": "f0000000-0000-0000-0000-000000000003",
+          "fibery/name": "Garden/Regions",
+          "fibery/type": "Garden/Region",
+          "fibery/meta": {
+            "fibery/collection?": true
+          }
+        }
+      ]
+    },
+    {
+      "fibery/id": "019fb960-aaaa-bbbb-cccc-000000000000",
+      "fibery/name": "Garden/Color",
+      "fibery/meta": {
+        "fibery/enum?": true,
+        "fibery/primitive?": false
+      },
+      "fibery/fields": [
+        {
+          "fibery/id": "e0000000-0000-0000-0000-000000000001",
+          "fibery/name": "enum/name",
+          "fibery/type": "fibery/text",
+          "fibery/meta": {}
+        }
+      ]
+    },
+    {
+      "fibery/id": "019fb960-f6e3-7262-8433-114b15bfd66a",
+      "fibery/name": "Jira/Flower",
+      "fibery/meta": {
+        "fibery/domain?": true,
+        "sync/source": {
+          "id": "6a6ce59e457e298ac599e819",
+          "appId": "6a67df575c712d10c7c01ee7",
+          "type": "flower",
+          "state": "enabled",
+          "appName": "Test Integration"
+        }
+      },
+      "fibery/fields": []
+    },
+    {
+      "fibery/id": "019fb960-f6e4-714f-bc57-33a9d75ba96c",
+      "fibery/name": "Jira/Region Price",
+      "fibery/meta": {
+        "fibery/domain?": true,
+        "sync/source": {
+          "id": "6a6ce59e457e298ac599e819",
+          "appId": "6a67df575c712d10c7c01ee7",
+          "type": "regionPrice",
+          "state": "enabled",
+          "appName": "Test Integration"
+        }
+      },
+      "fibery/fields": []
+    }
+  ],
+  "fibery/meta": {
+    "fibery/version": "42"
+  }
+}

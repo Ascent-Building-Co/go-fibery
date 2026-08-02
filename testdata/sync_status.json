@@ -1,0 +1,37 @@
+{
+    "allowPersonalIntegrations": false,
+    "_id": "6a67e134e0388b720659b8c5",
+    "appId": "6a67df575c712d10c7c01ee7",
+    "createdAt": "2026-07-27T22:52:37.647Z",
+    "intoTypes": {},
+    "keepNotSynced": false,
+    "manageDuplicates": null,
+    "state": "COMPLETED",
+    "user": {
+        "host": "ascent.fibery.io",
+        "id": "5af2db22-b47e-43e7-b8cb-3e77ddc9c3e7",
+        "scopes": [
+            "fibery",
+            "user"
+        ]
+    },
+    "message": "3 flowers, 3 region prices synced successfully",
+    "pinged": "2026-07-28T05:18:01.470Z",
+    "relationKey": null,
+    "relationStatus": null,
+    "syncStartDate": "2026-07-28T05:17:57.178Z",
+    "terminated": false,
+    "worker": "019f9710-8afe-7758-a7ad-fbb849d7f808",
+    "createdLastSyncUsers": [],
+    "stats": {
+        "flower": {
+            "lastSynchronizedAt": "2026-07-28T05:17:57Z"
+        },
+        "regionPrice": {
+            "lastSynchronizedAt": "2026-07-28T05:17:57Z"
+        }
+    },
+    "failedRetries": 0,
+    "syncEndDate": "2026-07-28T05:18:01.470Z",
+    "id": "6a67e134e0388b720659b8c5"
+}
