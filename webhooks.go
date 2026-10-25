@@ -13,12 +13,15 @@ const webhooksPath = "/api/webhooks/v2"
 // Webhook is a registered webhook. Type is the database ("Space/Database") whose
 // entity changes trigger delivery. Runs carries the latest runs as returned by
 // the API (shape left raw); decode it when needed.
+//
+// ID and Version are numbers. The docs show Version as a string ("2"), which
+// json.Number also accepts.
 type Webhook struct {
-	ID      string          `json:"id,omitempty"`
+	ID      json.Number     `json:"id,omitempty"`
 	URL     string          `json:"url"`
 	Type    string          `json:"type"`
 	State   string          `json:"state,omitempty"`
-	Version int             `json:"version,omitempty"`
+	Version json.Number     `json:"version,omitempty"`
 	Runs    json.RawMessage `json:"runs,omitempty"`
 }
 
@@ -43,8 +46,8 @@ func (c *Client) CreateWebhook(ctx context.Context, url, dbType string) (*Webhoo
 }
 
 // DeleteWebhook removes a webhook by id.
-func (c *Client) DeleteWebhook(ctx context.Context, id string) error {
-	return c.do(ctx, "DELETE", webhooksPath+"/"+id, nil, nil)
+func (c *Client) DeleteWebhook(ctx context.Context, id json.Number) error {
+	return c.do(ctx, "DELETE", webhooksPath+"/"+id.String(), nil, nil)
 }
 
 // WebhookPayload is the JSON body Fibery POSTs to a webhook's URL when a change

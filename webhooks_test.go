@@ -17,9 +17,9 @@ func TestWebhookCRUD(t *testing.T) {
 		reqBody, _ = io.ReadAll(r.Body)
 		switch {
 		case r.Method == "GET":
-			_, _ = w.Write([]byte(`[{"id":"wh1","url":"https://ex.com","type":"Garden/Flower","state":"active","version":2}]`))
+			_, _ = w.Write([]byte(`[{"id":17,"url":"https://ex.com","type":"Garden/Flower","state":"active","version":2}]`))
 		case r.Method == "POST":
-			_, _ = w.Write([]byte(`{"id":"wh2","url":"https://ex.com/hook","type":"Garden/Flower","state":"active","version":1}`))
+			_, _ = w.Write([]byte(`{"id":18,"url":"https://ex.com/hook","type":"Garden/Flower","state":"active","version":"2","runs":[]}`))
 		case r.Method == "DELETE":
 			w.WriteHeader(http.StatusOK)
 		}
@@ -32,7 +32,8 @@ func TestWebhookCRUD(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListWebhooks: %v", err)
 	}
-	if len(list) != 1 || list[0].ID != "wh1" || list[0].Version != 2 {
+	// Fibery sends the id as a number.
+	if len(list) != 1 || list[0].ID != "17" || list[0].Version != "2" || list[0].Type != "Garden/Flower" {
 		t.Errorf("list = %+v", list)
 	}
 
@@ -40,7 +41,7 @@ func TestWebhookCRUD(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateWebhook: %v", err)
 	}
-	if wh.ID != "wh2" {
+	if wh.ID != "18" || wh.Version != "2" { // the docs give version as a string
 		t.Errorf("created = %+v", wh)
 	}
 	var body map[string]string
@@ -49,10 +50,10 @@ func TestWebhookCRUD(t *testing.T) {
 		t.Errorf("create body = %v", body)
 	}
 
-	if err := c.DeleteWebhook(ctx, "wh2"); err != nil {
+	if err := c.DeleteWebhook(ctx, wh.ID); err != nil {
 		t.Fatalf("DeleteWebhook: %v", err)
 	}
-	if method != "DELETE" || path != webhooksPath+"/wh2" {
+	if method != "DELETE" || path != webhooksPath+"/18" {
 		t.Errorf("delete req = %s %s", method, path)
 	}
 }
