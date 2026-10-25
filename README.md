@@ -14,10 +14,10 @@ import "github.com/ascent-building-co/go-fibery"
 c := fibery.New("myco.fibery.io", os.Getenv("FIBERY_API_KEY"))
 ```
 
-`New` accepts options: `WithHTTPClient`, `WithBaseURL` (point at a test server),
-`WithDelay` (fixed pre-request pause), `WithRetries`, `WithTokenSource` (OAuth),
-and `WithRateLimiter` / `WithNoRateLimiting`. An API key is sent as
-`Authorization: Token <key>`.
+`New` takes an API key, sent as `Authorization: Token <key>`;
+`NewWithTokenSource` takes OAuth tokens (below). Both accept options:
+`WithHTTPClient`, `WithBaseURL` (point at a test server), `WithDelay` (fixed
+pre-request pause), `WithRetries`, and `WithRateLimiter` / `WithNoRateLimiting`.
 
 ### OAuth
 
@@ -36,7 +36,7 @@ conf := &oauth2.Config{
     Endpoint:     fibery.OAuthEndpoint,
 }
 tok, err := conf.Exchange(ctx, code)
-c := fibery.New("myco.fibery.io", "", fibery.WithTokenSource(conf.TokenSource(ctx, tok)))
+c := fibery.NewWithTokenSource("myco.fibery.io", conf.TokenSource(ctx, tok))
 ```
 
 On a `401`, the client asks the token source again and, if it hands over a new

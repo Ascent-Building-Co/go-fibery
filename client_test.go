@@ -126,7 +126,7 @@ func TestOAuthSendsTheBearerToken(t *testing.T) {
 	srv := authServer(t, "Bearer abc", &calls)
 	defer srv.Close()
 
-	c := New("x", "", WithBaseURL(srv.URL), WithTokenSource(&tokenSeq{tokens: []string{"abc"}}))
+	c := NewWithTokenSource("x", &tokenSeq{tokens: []string{"abc"}}, WithBaseURL(srv.URL))
 	if err := c.do(context.Background(), "GET", "/x", nil, nil); err != nil {
 		t.Fatalf("do: %v", err)
 	}
@@ -139,7 +139,7 @@ func TestOAuthRetriesA401WithARefreshedToken(t *testing.T) {
 	srv := authServer(t, "Bearer new", &calls)
 	defer srv.Close()
 
-	c := New("x", "", WithBaseURL(srv.URL), WithRetries(0), WithTokenSource(&tokenSeq{tokens: []string{"old", "new"}}))
+	c := NewWithTokenSource("x", &tokenSeq{tokens: []string{"old", "new"}}, WithBaseURL(srv.URL), WithRetries(0))
 	if err := c.do(context.Background(), "GET", "/x", nil, nil); err != nil {
 		t.Fatalf("do: %v", err)
 	}
@@ -153,7 +153,7 @@ func TestOAuthA401WithTheSameTokenFails(t *testing.T) {
 	srv := authServer(t, "Bearer other", &calls)
 	defer srv.Close()
 
-	c := New("x", "", WithBaseURL(srv.URL), WithTokenSource(&tokenSeq{tokens: []string{"same"}}))
+	c := NewWithTokenSource("x", &tokenSeq{tokens: []string{"same"}}, WithBaseURL(srv.URL))
 	err := c.do(context.Background(), "GET", "/x", nil, nil)
 	var apiErr *APIError
 	if !errors.As(err, &apiErr) || apiErr.Status != http.StatusUnauthorized {
@@ -174,7 +174,7 @@ func TestTokenSourceErrorsAreNotRetried(t *testing.T) {
 	defer srv.Close()
 
 	revoked := errors.New("refresh token revoked")
-	c := New("x", "", WithBaseURL(srv.URL), WithRetries(3), WithTokenSource(failingSource{revoked}))
+	c := NewWithTokenSource("x", failingSource{revoked}, WithBaseURL(srv.URL), WithRetries(3))
 	if err := c.do(context.Background(), "GET", "/x", nil, nil); !errors.Is(err, revoked) {
 		t.Fatalf("want the token source's error, got %v", err)
 	}
@@ -267,5 +267,22 @@ func TestRetryAfter(t *testing.T) {
 		if got := retryAfter(tc.status, header(tc.value)); got != 0 {
 			t.Errorf("%s: got %v, want 0", name, got)
 		}
+	}
+}
+
+// An API key never changes, so a 401 with it is not sent again.
+func TestAnAPIKeys401IsNotResent(t *testing.T) {
+	var calls atomic.Int32
+	srv := authServer(t, "Token right", &calls)
+	defer srv.Close()
+
+	c := New("x", "wrong", WithBaseURL(srv.URL))
+	err := c.do(context.Background(), "GET", "/x", nil, nil)
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || apiErr.Status != http.StatusUnauthorized {
+		t.Fatalf("want a 401 APIError, got %v", err)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Errorf("server calls = %d, want 1", got)
 	}
 }

@@ -15,7 +15,7 @@ import "golang.org/x/oauth2"
 //		Endpoint:     fibery.OAuthEndpoint,
 //	}
 //	tok, err := conf.Exchange(ctx, code)
-//	c := fibery.New("my.fibery.io", "", fibery.WithTokenSource(conf.TokenSource(ctx, tok)))
+//	c := fibery.NewWithTokenSource("my.fibery.io", conf.TokenSource(ctx, tok))
 var OAuthEndpoint = oauth2.Endpoint{
 	AuthURL:   "https://auth.fibery.io/oauth2/auth",
 	TokenURL:  "https://auth.fibery.io/oauth2/token",

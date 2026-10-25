@@ -13,9 +13,9 @@
 // command's success flag (a command can fail with HTTP 200); Commands provides a
 // raw escape hatch for command families not yet modeled here.
 //
-// Auth is an API key, sent as Authorization: Token {apiKey}, or an OAuth access
-// token from WithTokenSource, sent as Authorization: Bearer {token} (oauth.go).
-// All requests target https://{domain}. The API rate limits at 3 req/s per token
+// Auth is an API key (New), sent as Authorization: Token {apiKey}, or OAuth
+// access tokens from a token source (NewWithTokenSource), sent as Authorization:
+// Bearer {token} (oauth.go). All requests target https://{domain}. The API rate limits at 3 req/s per token
 // and 7 req/s per workspace: the client paces itself to 3 req/s by default
 // (WithRateLimiter), and retries 429/5xx with backoff, waiting as long as a 429's
 // Retry-After asks.
@@ -40,8 +40,7 @@ import (
 
 // Client talks to a single Fibery workspace.
 type Client struct {
-	token       string
-	tokenSource oauth2.TokenSource // OAuth; replaces token when set
+	tokenSource oauth2.TokenSource // credentials: an API key or OAuth tokens
 	baseURL     string             // e.g. "https://my.fibery.io" (no trailing slash)
 	hc          *http.Client
 
@@ -66,14 +65,24 @@ type Option func(*Client)
 // New returns a Client for the given workspace domain (e.g. "my.fibery.io") and
 // API key. The domain may be a bare host or a full URL; the scheme defaults to
 // https. Use WithBaseURL to override entirely (e.g. for a local test server).
-// For OAuth, pass an empty key and WithTokenSource.
-func New(domain, token string, opts ...Option) *Client {
+func New(domain, apiKey string, opts ...Option) *Client {
+	// An API key is a token that never changes, of type "Token", which
+	// oauth2.Token.Type passes through.
+	key := oauth2.StaticTokenSource(&oauth2.Token{AccessToken: apiKey, TokenType: "Token"})
+	return NewWithTokenSource(domain, key, opts...)
+}
+
+// NewWithTokenSource returns a Client for the given workspace domain that
+// authenticates with OAuth access tokens from ts. The source refreshes them: an
+// oauth2.Config's TokenSource does, given a refresh token from the "offline"
+// scope (see OAuthEndpoint).
+func NewWithTokenSource(domain string, ts oauth2.TokenSource, opts ...Option) *Client {
 	c := &Client{
-		token:      token,
-		baseURL:    normalizeBaseURL(domain),
-		hc:         http.DefaultClient,
-		limiter:    rate.NewLimiter(DefaultRateLimit, 1),
-		maxRetries: 3,
+		tokenSource: ts,
+		baseURL:     normalizeBaseURL(domain),
+		hc:          http.DefaultClient,
+		limiter:     rate.NewLimiter(DefaultRateLimit, 1),
+		maxRetries:  3,
 	}
 	for _, opt := range opts {
 		opt(c)
@@ -99,13 +108,6 @@ func WithBaseURL(raw string) Option {
 // WithDelay sets a fixed pause applied before every request (the upstream API
 // has no backoff of its own; a small delay avoids hammering it in loops).
 func WithDelay(d time.Duration) Option { return func(c *Client) { c.delay = d } }
-
-// WithTokenSource authenticates with OAuth access tokens from ts instead of an
-// API key. The source refreshes them (an oauth2.Config's TokenSource does, given
-// a refresh token from the "offline" scope); see OAuthEndpoint.
-func WithTokenSource(ts oauth2.TokenSource) Option {
-	return func(c *Client) { c.tokenSource = ts }
-}
 
 // WithRateLimiter replaces the default pacing of DefaultRateLimit. Fibery also
 // limits the whole workspace to 7 req/s, so clients for one workspace can share a
@@ -216,8 +218,9 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 // send makes one request with the current credentials, after the rate limiter
 // lets it go. An OAuth access token can expire between being read and being
 // checked; on a 401, a source that refreshes on expiry hands over a new token,
-// and send tries once more with it. Errors from the limiter and the token source
-// are not worth retrying, so they come back as stopError.
+// and send tries once more with it. An API key never changes, so its 401 stands.
+// Errors from the limiter and the token source are not worth retrying, so they
+// come back as stopError.
 func (c *Client) send(ctx context.Context, method, path string, payload []byte) (int, http.Header, []byte, error) {
 	if err := c.pace(ctx); err != nil {
 		return 0, nil, nil, stopError{err}
@@ -227,7 +230,7 @@ func (c *Client) send(ctx context.Context, method, path string, payload []byte) 
 		return 0, nil, nil, stopError{err}
 	}
 	status, header, body, err := c.attempt(ctx, method, path, auth, payload)
-	if err != nil || status != http.StatusUnauthorized || c.tokenSource == nil {
+	if err != nil || status != http.StatusUnauthorized {
 		return status, header, body, err
 	}
 	next, err := c.authorization()
@@ -257,12 +260,9 @@ func (c *Client) pace(ctx context.Context) error {
 	return nil
 }
 
-// authorization returns the Authorization header: the API key, or the token
-// source's current access token with its type (Bearer).
+// authorization returns the Authorization header: the token source's current
+// token with its type, "Token" for an API key and "Bearer" for OAuth.
 func (c *Client) authorization() (string, error) {
-	if c.tokenSource == nil {
-		return "Token " + c.token, nil
-	}
 	tok, err := c.tokenSource.Token()
 	if err != nil {
 		return "", fmt.Errorf("fibery: token: %w", err)
