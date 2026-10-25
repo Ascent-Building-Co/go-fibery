@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 )
 
 // commandsPath is the multi-purpose command endpoint (schema queries, entity
@@ -16,7 +17,8 @@ const commandsPath = "/api/commands"
 // CorrelationID comes back as command.correlationId on the webhook deliveries
 // for the changes the command makes (WebhookPayload), so a caller can tell its
 // own writes from other people's. Commands and the typed methods fill it in from
-// the context (WithCorrelationID) when it is empty.
+// the context (WithCorrelationID) when it is empty, except on reads, which
+// Fibery refuses with one.
 type Command struct {
 	Command       string `json:"command"`
 	Args          any    `json:"args,omitempty"`
@@ -26,7 +28,8 @@ type Command struct {
 type correlationKey struct{}
 
 // WithCorrelationID returns a context whose /api/commands requests carry id as
-// every command's correlationId.
+// every write command's correlationId. Fibery takes only a UUID; anything else
+// fails the command with "Value does not conform to specification".
 func WithCorrelationID(ctx context.Context, id string) context.Context {
 	return context.WithValue(ctx, correlationKey{}, id)
 }
@@ -37,8 +40,8 @@ func CorrelationID(ctx context.Context) string {
 	return id
 }
 
-// correlate returns cmds with ctx's correlation id on every command that has
-// none, leaving the caller's slice as it was.
+// correlate returns cmds with ctx's correlation id on every write command
+// that has none, leaving the caller's slice as it was.
 func correlate(ctx context.Context, cmds []Command) []Command {
 	id := CorrelationID(ctx)
 	if id == "" {
@@ -46,12 +49,20 @@ func correlate(ctx context.Context, cmds []Command) []Command {
 	}
 	out := make([]Command, len(cmds))
 	for i, cmd := range cmds {
-		if cmd.CorrelationID == "" {
+		if cmd.CorrelationID == "" && !readOnly(cmd.Command) {
 			cmd.CorrelationID = id
 		}
 		out[i] = cmd
 	}
 	return out
+}
+
+// readOnly reports whether Fibery treats a command as a read, such as
+// fibery.entity/query and fibery.schema/query. Fibery refuses a read that
+// carries a correlation id ("Readonly command can't have correlation id"),
+// and a read causes no webhook to correlate anyway.
+func readOnly(command string) bool {
+	return strings.HasSuffix(command, "/query")
 }
 
 // Common command names (from the HTTP API docs).

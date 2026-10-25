@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 )
 
 // Entity is a single Fibery entity. Because fields are workspace-defined, an
@@ -195,12 +196,29 @@ type upsertArgs struct {
 // conflictField (e.g. a unique text field or "fibery/id"). conflictAction is
 // ConflictSkipCreate or ConflictUpdateLatest. Uses
 // fibery.entity.batch/create-or-update.
+//
+// Fibery refuses any entity without a "fibery/id", so each one that lacks it
+// is sent with a new random id; the caller's entities are left unchanged. The
+// id is used only if the entity is created: one that matches keeps its own.
 func (c *Client) UpsertEntities(ctx context.Context, typeName, conflictField, conflictAction string, entities []Entity) ([]Entity, error) {
+	withIDs := make([]Entity, len(entities))
+	for i, e := range entities {
+		if _, ok := e["fibery/id"]; ok {
+			withIDs[i] = e
+			continue
+		}
+		id, err := uuidV4()
+		if err != nil {
+			return nil, err
+		}
+		withIDs[i] = maps.Clone(e)
+		withIDs[i]["fibery/id"] = id
+	}
 	cmd := Command{
 		Command: CmdEntityBatchUpsert,
 		Args: upsertArgs{
 			Type:           typeName,
-			Entities:       entities,
+			Entities:       withIDs,
 			ConflictField:  conflictField,
 			ConflictAction: conflictAction,
 		},

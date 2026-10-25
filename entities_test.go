@@ -189,3 +189,28 @@ func TestUpsertEntities(t *testing.T) {
 		t.Errorf("out = %+v", out)
 	}
 }
+
+// Fibery refuses an upserted entity without a "fibery/id", so one is added
+// where missing, without touching the caller's entities.
+func TestUpsertEntitiesSendsIDs(t *testing.T) {
+	var batch []Command
+	srv := commandServer(t, `[{"success":true,"result":[]}]`, &batch)
+	defer srv.Close()
+	c := New("x", "secret", WithBaseURL(srv.URL))
+
+	entities := []Entity{{"Garden/Name": "Rose"}, {"Garden/Name": "Tulip", "fibery/id": "given"}}
+	if _, err := c.UpsertEntities(context.Background(), "Garden/Flower", "Garden/Name", ConflictUpdateLatest, entities); err != nil {
+		t.Fatalf("UpsertEntities: %v", err)
+	}
+	if _, ok := entities[0]["fibery/id"]; ok {
+		t.Error("the caller's entity was changed")
+	}
+	sent := batch[0].Args.(map[string]any)["entities"].([]any)
+	generated, _ := sent[0].(map[string]any)["fibery/id"].(string)
+	if len(generated) != 36 || generated[14] != '4' {
+		t.Errorf("want a generated v4 UUID, got %q", generated)
+	}
+	if id := sent[1].(map[string]any)["fibery/id"]; id != "given" {
+		t.Errorf("the caller's id should be kept, got %v", id)
+	}
+}

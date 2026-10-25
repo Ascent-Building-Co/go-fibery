@@ -232,11 +232,13 @@ payload, err := fibery.ParseWebhookPayload(bodyBytes)
 ```
 
 To recognize your own writes when their webhook arrives, give the requests a
-correlation id. Every command sent with the context carries it as
-`correlationId`, and Fibery echoes it as `payload.Command.CorrelationID`:
+correlation id. Every write command sent with the context carries it as
+`correlationId`, and Fibery echoes it as `payload.Command.CorrelationID`.
+It must be a UUID, and queries go without it, since Fibery refuses a read
+that carries one:
 
 ```go
-ctx = fibery.WithCorrelationID(ctx, "sync-42")
+ctx = fibery.WithCorrelationID(ctx, "0b0d1ec7-5a2f-4c1e-9d3b-7e8f6a4c2b10")
 _, err = c.UpdateEntities(ctx, "Garden/Flower", changes)
 ```
 

@@ -145,6 +145,25 @@ func TestCommandsCarryTheContextsCorrelationID(t *testing.T) {
 	}
 }
 
+// Fibery refuses a read with a correlation id, so reads go without one.
+func TestQueriesLeaveTheCorrelationIDOut(t *testing.T) {
+	var batch []Command
+	srv := commandServer(t, `[{"success":true,"result":[]},{"success":true,"result":{}},{"success":true,"result":[]}]`, &batch)
+	defer srv.Close()
+	c := New("x", "secret", WithBaseURL(srv.URL))
+	ctx := WithCorrelationID(context.Background(), "corr-1")
+
+	if _, err := c.runCommands(ctx, Command{Command: CmdEntityQuery}, Command{Command: CmdSchemaQuery}, Command{Command: CmdEntityBatchUpsert}); err != nil {
+		t.Fatalf("runCommands: %v", err)
+	}
+	if batch[0].CorrelationID != "" || batch[1].CorrelationID != "" {
+		t.Errorf("queries carried correlation ids %q, %q", batch[0].CorrelationID, batch[1].CorrelationID)
+	}
+	if batch[2].CorrelationID != "corr-1" {
+		t.Errorf("the upsert carried %q", batch[2].CorrelationID)
+	}
+}
+
 func TestCommandsWithoutACorrelationIDLeaveItOut(t *testing.T) {
 	var raw []byte
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
