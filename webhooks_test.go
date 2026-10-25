@@ -83,3 +83,21 @@ func TestParseWebhookPayload(t *testing.T) {
 		t.Errorf("effect = %+v", e)
 	}
 }
+
+func TestParseWebhookCollectionEffect(t *testing.T) {
+	body := []byte(`{
+		"command": {"correlationId": "c1"},
+		"effects": [
+			{"effect":"fibery.entity/add-collection-items","id":"e1","type":"Cricket/Player",
+			 "field":"user/Former~Teams","items":[{"fibery/id":"t1"}]}
+		]
+	}`)
+	p, err := ParseWebhookPayload(body)
+	if err != nil {
+		t.Fatalf("ParseWebhookPayload: %v", err)
+	}
+	e := p.Effects[0]
+	if e.Field != "user/Former~Teams" || len(e.Items) != 1 || e.Items[0]["fibery/id"] != "t1" {
+		t.Errorf("effect = %+v", e)
+	}
+}

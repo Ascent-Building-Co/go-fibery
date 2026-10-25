@@ -12,9 +12,46 @@ import (
 const commandsPath = "/api/commands"
 
 // Command is one entry in an /api/commands batch.
+//
+// CorrelationID comes back as command.correlationId on the webhook deliveries
+// for the changes the command makes (WebhookPayload), so a caller can tell its
+// own writes from other people's. Commands and the typed methods fill it in from
+// the context (WithCorrelationID) when it is empty.
 type Command struct {
-	Command string `json:"command"`
-	Args    any    `json:"args,omitempty"`
+	Command       string `json:"command"`
+	Args          any    `json:"args,omitempty"`
+	CorrelationID string `json:"correlationId,omitempty"`
+}
+
+type correlationKey struct{}
+
+// WithCorrelationID returns a context whose /api/commands requests carry id as
+// every command's correlationId.
+func WithCorrelationID(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, correlationKey{}, id)
+}
+
+// CorrelationID returns the id WithCorrelationID put on ctx, or "".
+func CorrelationID(ctx context.Context) string {
+	id, _ := ctx.Value(correlationKey{}).(string)
+	return id
+}
+
+// correlate returns cmds with ctx's correlation id on every command that has
+// none, leaving the caller's slice as it was.
+func correlate(ctx context.Context, cmds []Command) []Command {
+	id := CorrelationID(ctx)
+	if id == "" {
+		return cmds
+	}
+	out := make([]Command, len(cmds))
+	for i, cmd := range cmds {
+		if cmd.CorrelationID == "" {
+			cmd.CorrelationID = id
+		}
+		out[i] = cmd
+	}
+	return out
 }
 
 // Common command names (from the HTTP API docs).
@@ -54,7 +91,7 @@ func (e *CommandError) Error() string {
 // anything typed.
 func (c *Client) Commands(ctx context.Context, cmds ...Command) (json.RawMessage, error) {
 	var out json.RawMessage
-	if err := c.do(ctx, "POST", commandsPath, cmds, &out); err != nil {
+	if err := c.do(ctx, "POST", commandsPath, correlate(ctx, cmds), &out); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -66,7 +103,7 @@ func (c *Client) Commands(ctx context.Context, cmds ...Command) (json.RawMessage
 // request.
 func (c *Client) runCommands(ctx context.Context, cmds ...Command) ([]json.RawMessage, error) {
 	var envs []commandEnvelope
-	if err := c.do(ctx, "POST", commandsPath, cmds, &envs); err != nil {
+	if err := c.do(ctx, "POST", commandsPath, correlate(ctx, cmds), &envs); err != nil {
 		return nil, err
 	}
 	if len(envs) != len(cmds) {

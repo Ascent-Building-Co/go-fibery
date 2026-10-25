@@ -61,13 +61,17 @@ type WebhookPayload struct {
 }
 
 // WebhookEffect is one change within a WebhookPayload. Effect is the operation
-// (e.g. "fibery.entity/create", "fibery.entity/update", "fibery.entity/delete").
+// (e.g. "fibery.entity/create", "fibery.entity/update", "fibery.entity/delete",
+// "fibery.entity/add-collection-items"). A collection change names its Field and
+// the Items added or removed, each {"fibery/id": ...}, instead of Values.
 type WebhookEffect struct {
-	Effect       string         `json:"effect"`
-	ID           string         `json:"id"`
-	Type         string         `json:"type"`
-	Values       map[string]any `json:"values,omitempty"`
-	ValuesBefore map[string]any `json:"valuesBefore,omitempty"`
+	Effect       string           `json:"effect"`
+	ID           string           `json:"id"`
+	Type         string           `json:"type"`
+	Values       map[string]any   `json:"values,omitempty"`
+	ValuesBefore map[string]any   `json:"valuesBefore,omitempty"`
+	Field        string           `json:"field,omitempty"`
+	Items        []map[string]any `json:"items,omitempty"`
 }
 
 // ParseWebhookPayload decodes a raw webhook delivery body into a WebhookPayload.

@@ -9,16 +9,53 @@ part of Fibery's public API are marked clearly in their doc comments and may
 change without notice.
 
 ```go
-import "github.com/tommyhedley/go-fibery"
+import "github.com/ascent-building-co/go-fibery"
 
 c := fibery.New("myco.fibery.io", os.Getenv("FIBERY_API_KEY"))
 ```
 
 `New` accepts options: `WithHTTPClient`, `WithBaseURL` (point at a test server),
-`WithDelay` (fixed pre-request pause), and `WithRetries`. Auth uses the
-`Authorization: Token <key>` scheme. The transport retries `429`/`5xx` with
-exponential backoff; Fibery rate-limits at 3 req/s per token and 7 req/s per
-workspace.
+`WithDelay` (fixed pre-request pause), `WithRetries`, `WithTokenSource` (OAuth),
+and `WithRateLimiter` / `WithNoRateLimiting`. An API key is sent as
+`Authorization: Token <key>`.
+
+### OAuth
+
+Register an application under **Settings → OAuth Applications** (it works only
+in that workspace), then use `fibery.OAuthEndpoint` with `golang.org/x/oauth2`.
+Ask for `fibery.ScopeOffline` to get a refresh token. Access tokens are sent as
+`Authorization: Bearer <token>`, with the permissions of the user who authorized
+them.
+
+```go
+conf := &oauth2.Config{
+    ClientID:     id,
+    ClientSecret: secret,
+    RedirectURL:  "https://example.com/fibery/callback",
+    Scopes:       []string{fibery.ScopeOffline},
+    Endpoint:     fibery.OAuthEndpoint,
+}
+tok, err := conf.Exchange(ctx, code)
+c := fibery.New("myco.fibery.io", "", fibery.WithTokenSource(conf.TokenSource(ctx, tok)))
+```
+
+On a `401`, the client asks the token source again and, if it hands over a new
+token (one that expired in between), sends the request once more.
+
+### Rate limits
+
+Fibery allows 3 requests per second per token and 7 per workspace. A client
+paces itself to `fibery.DefaultRateLimit` (3/s); clients sharing a workspace can
+share one limiter to stay under 7/s together:
+
+```go
+workspace := rate.NewLimiter(7, 1)
+a := fibery.New(domain, keyA, fibery.WithRateLimiter(workspace))
+b := fibery.New(domain, keyB, fibery.WithRateLimiter(workspace))
+```
+
+`429`/`5xx` responses are still retried with exponential backoff, or after the
+`Retry-After` a `429` gives.
 
 ## Errors
 
@@ -193,6 +230,18 @@ err = c.DeleteWebhook(ctx, wh.ID)
 // Parse an incoming delivery in your own handler:
 payload, err := fibery.ParseWebhookPayload(bodyBytes)
 ```
+
+To recognize your own writes when their webhook arrives, give the requests a
+correlation id. Every command sent with the context carries it as
+`correlationId`, and Fibery echoes it as `payload.Command.CorrelationID`:
+
+```go
+ctx = fibery.WithCorrelationID(ctx, "sync-42")
+_, err = c.UpdateEntities(ctx, "Garden/Flower", changes)
+```
+
+A collection change (`fibery.entity/add-collection-items`) carries `Field` and
+`Items` instead of `Values`.
 
 ## Automations (undocumented)
 

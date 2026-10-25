@@ -112,3 +112,52 @@ func TestDecodeInto(t *testing.T) {
 		t.Errorf("decoded = %+v", out)
 	}
 }
+
+// The context's correlation id goes on every command that has none, through the
+// typed layer and the raw escape hatch alike, without changing the caller's
+// commands.
+func TestCommandsCarryTheContextsCorrelationID(t *testing.T) {
+	var batch []Command
+	srv := commandServer(t, `[{"success":true,"result":{}},{"success":true,"result":{}}]`, &batch)
+	defer srv.Close()
+	c := New("x", "secret", WithBaseURL(srv.URL))
+	ctx := WithCorrelationID(context.Background(), "corr-1")
+
+	cmds := []Command{{Command: "cmd.one"}, {Command: "cmd.two", CorrelationID: "mine"}}
+	if _, err := c.runCommands(ctx, cmds...); err != nil {
+		t.Fatalf("runCommands: %v", err)
+	}
+	if batch[0].CorrelationID != "corr-1" || batch[1].CorrelationID != "mine" {
+		t.Errorf("server saw correlation ids %q, %q", batch[0].CorrelationID, batch[1].CorrelationID)
+	}
+	if cmds[0].CorrelationID != "" {
+		t.Errorf("the caller's command was changed: %+v", cmds[0])
+	}
+
+	if _, err := c.Commands(ctx, Command{Command: "cmd.raw"}); err != nil {
+		t.Fatalf("Commands: %v", err)
+	}
+	if batch[0].CorrelationID != "corr-1" {
+		t.Errorf("Commands sent correlation id %q", batch[0].CorrelationID)
+	}
+	if got := CorrelationID(ctx); got != "corr-1" {
+		t.Errorf("CorrelationID(ctx) = %q", got)
+	}
+}
+
+func TestCommandsWithoutACorrelationIDLeaveItOut(t *testing.T) {
+	var raw []byte
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ = io.ReadAll(r.Body)
+		_, _ = w.Write([]byte(`[{"success":true,"result":{}}]`))
+	}))
+	defer srv.Close()
+	c := New("x", "secret", WithBaseURL(srv.URL))
+
+	if _, err := c.runCommands(context.Background(), Command{Command: "cmd.one"}); err != nil {
+		t.Fatalf("runCommands: %v", err)
+	}
+	if string(raw) != `[{"command":"cmd.one"}]` {
+		t.Errorf("request body = %s", raw)
+	}
+}
