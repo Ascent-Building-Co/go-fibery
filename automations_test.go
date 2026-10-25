@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -198,6 +199,80 @@ func TestListDeleteAndEnableEndpoints(t *testing.T) {
 	}
 	if method != "DELETE" || path != "/api/automations/buttons/B1" {
 		t.Errorf("delete req = %s %s", method, path)
+	}
+}
+
+func TestScriptRuleDecodeAndRoundTrip(t *testing.T) {
+	orig := readFixture(t, "script_rule_update_request.json")
+	var a Automation
+	if err := json.Unmarshal(orig, &a); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	// Trigger: created + filter carried in Args.
+	if len(a.Triggers) != 1 || a.Triggers[0].Trigger != "created" {
+		t.Fatalf("triggers = %+v", a.Triggers)
+	}
+	if _, ok := a.Triggers[0].Args["filter"]; !ok {
+		t.Errorf("trigger filter not preserved: %+v", a.Triggers[0].Args)
+	}
+	// Script action.
+	if len(a.Actions) != 1 {
+		t.Fatalf("actions = %d", len(a.Actions))
+	}
+	act := a.Actions[0]
+	if act.Action != "script-019f5393-d3c5-713f-9e89-792711114f45" {
+		t.Errorf("action id = %q", act.Action)
+	}
+	code, ok := act.Script()
+	if !ok || !strings.Contains(code, "context.getService('fibery')") {
+		t.Errorf("Script() = %q, %v", code, ok)
+	}
+	// Response-only fields survive for the fetch→edit→PUT flow.
+	if act.ID == "" || act.OwnerID == "" || act.App != "fibery" || act.Meta == nil {
+		t.Errorf("response-only fields lost: %+v", act)
+	}
+
+	// Editing the script and re-marshaling keeps the new value under args.script.
+	a.Actions[0].SetScript("// new\n")
+	b, err := json.Marshal(a)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	var round Automation
+	if err := json.Unmarshal(b, &round); err != nil {
+		t.Fatalf("re-decode: %v", err)
+	}
+	if got, _ := round.Actions[0].Script(); got != "// new\n" {
+		t.Errorf("edited script not preserved: %q", got)
+	}
+	// meta/id still present after round-trip.
+	if round.Actions[0].ID != act.ID || round.Actions[0].Meta == nil {
+		t.Errorf("meta/id dropped on round-trip: %+v", round.Actions[0])
+	}
+}
+
+func TestScriptAndTriggerHelpers(t *testing.T) {
+	typeID := "019f5393-d3c5-713f-9e89-792711114f45"
+	if got := ScriptActionID(typeID); got != "script-"+typeID {
+		t.Errorf("ScriptActionID = %q", got)
+	}
+	act := ScriptAction(typeID, "code()")
+	if act.Action != "script-"+typeID {
+		t.Errorf("ScriptAction.Action = %q", act.Action)
+	}
+	if code, ok := act.Script(); !ok || code != "code()" {
+		t.Errorf("Script() = %q, %v", code, ok)
+	}
+	if act.Args["script"].Type != ArgValue {
+		t.Errorf("script arg type = %v", act.Args["script"].Type)
+	}
+
+	if CreatedTrigger().Trigger != "created" || DeletedTrigger().Trigger != "deleted" {
+		t.Error("created/deleted trigger names wrong")
+	}
+	tr := CreatedTrigger().WithFilter(map[string]any{"filterExpression": []any{"and"}, "params": map[string]any{}})
+	if _, ok := tr.Args["filter"]; !ok {
+		t.Errorf("WithFilter did not attach filter: %+v", tr.Args)
 	}
 }
 

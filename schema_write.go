@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
+	"maps"
 	"strings"
 )
 
@@ -407,9 +408,7 @@ func (f FieldSpec) expandRelation(holderType string) (pre, entities, post []Comm
 	}
 
 	holderMeta := map[string]any{"fibery/relation": relID}
-	for k, v := range f.meta {
-		holderMeta[k] = v
-	}
+	maps.Copy(holderMeta, f.meta)
 	if holderCollection {
 		holderMeta["fibery/collection?"] = true
 	}
@@ -508,6 +507,7 @@ func (c *Client) AddFields(ctx context.Context, holderType string, fields ...Fie
 // none of the fields sent carry a secured? meta (the default applies).
 type DatabaseSpec struct {
 	Name   string
+	Icon   string
 	Color  string
 	Fields []FieldSpec
 }
@@ -533,6 +533,9 @@ func (s DatabaseSpec) createCommand() (Command, error) {
 	meta := map[string]any{"fibery/domain?": true}
 	if s.Color != "" {
 		meta["ui/color"] = s.Color
+	}
+	if s.Icon != "" {
+		meta["ui.icon"] = s.Icon
 	}
 	fields := systemFields(space)
 	for _, f := range s.Fields {

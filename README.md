@@ -80,6 +80,42 @@ Field constructors: `TextField` (with `UIType("email"|"url"|"phone")`), `IntFiel
 Admin: `RenameType`, `DeleteType`, `RenameField`, `DeleteField`, `SetFieldMeta`,
 `InstallMixins(map[string][]string{"Garden/Flower": {fibery.MixinRank}})`.
 
+### Auto-linked relations (link rules)
+
+A relation can be made **auto-linked**: Fibery keeps it in sync by matching field
+values instead of manual linking (the relation becomes read-only). Match fields are
+given by name and resolved to ids via the schema.
+
+> **Match text ids, not UUIDs.** Link rules compare scalar, type-compatible fields
+> and reject `fibery/uuid` operands — including the built-in `fibery/id` (Fibery
+> silently disables such a rule with reason `rule-condition-types-mismatch`). To
+> match a related entity by identifier, target a **text** id field:
+> `fibery/sync-id` (what the sync engine matches on, holding the external id as
+> text) where present, otherwise `fibery/public-id` or a custom text field. The
+> helpers error if a match resolves to a uuid field.
+
+```go
+schema, _ := c.Schema(ctx)
+
+// Add auto-linking to an EXISTING relation (matching a text id):
+err := c.EnableAutoLink(ctx, schema, fibery.AutoLink{
+    HolderType:  "QuickBooks Online/Time Activity",
+    FieldName:   "QuickBooks Online/Duration Time Activity",
+    RelatedType: "Mirrors/Duration Time Activity",
+    Matches:     []fibery.LinkMatch{{From: "QuickBooks Online/Linked Duration Id", To: "fibery/public-id"}},
+    ReverseHolderType: "Mirrors/Duration Time Activity", // also mark reverse read-only
+    ReverseFieldName:  "QuickBooks Online/Time Activity",
+})
+
+// Or create a relation AND auto-link it in one atomic batch:
+rel := fibery.RelationField("A/Order", "B/Line", fibery.OneToMany, "B/Order")
+err = c.CreateAutoLinkedRelation(ctx, schema, "A/Order", rel,
+    []fibery.LinkMatch{{From: "A/Line Ref", To: "fibery/sync-id"}})
+
+// Turn it back off:
+err = c.DisableAutoLink(ctx, "A/Order", "A/Order")
+```
+
 **Opt-in validation** — check against the live schema before sending (holder exists,
 no duplicate field, relation target exists, legal names). Off by default:
 
@@ -168,6 +204,32 @@ _, err = c.UpdateAutomation(ctx, fibery.Rules, rule)
 err = c.SetEnabled(ctx, fibery.Rules, rule.ID, false)
 err = c.DeleteAutomation(ctx, fibery.Rules, rule.ID) // SPECULATIVE endpoint — see doc comment
 ```
+
+Script rules and triggers:
+
+```go
+// A rule that runs a script when an entity is created:
+rule, err := c.CreateRule(ctx, typeID, fibery.Automation{
+    Name:     "On create",
+    Enabled:  true,
+    Triggers: []fibery.Trigger{fibery.CreatedTrigger()},   // or UpdatedTrigger(fieldIDs...), DeletedTrigger()
+    Actions:  []fibery.Action{fibery.ScriptAction(typeID, "const fibery = context.getService('fibery'); /* ... */")},
+})
+
+// Edit an existing script in place (fetch → edit → update). Set Enabled from the
+// fetched value so the update doesn't flip it:
+list, _ := c.ListAutomations(ctx, fibery.Rules, typeID)
+r := list[0]
+for i := range r.Actions {
+    if _, ok := r.Actions[i].Script(); ok {
+        r.Actions[i].SetScript("// new source\n")
+    }
+}
+_, err = c.UpdateAutomation(ctx, fibery.Rules, r)
+```
+
+Conditional triggers take a raw filter (Fibery's query DSL, passed through untyped):
+`fibery.CreatedTrigger().WithFilter(map[string]any{"filterExpression": …, "params": …})`.
 
 ## External Integration sync (undocumented)
 

@@ -33,6 +33,15 @@
           "fibery/meta": {
             "fibery/collection?": true
           }
+        },
+        {
+          "fibery/id": "f0000000-0000-0000-0000-000000000004",
+          "fibery/name": "fibery/public-id",
+          "fibery/type": "fibery/text",
+          "fibery/meta": {
+            "fibery/public-id?": true,
+            "fibery/readonly?": true
+          }
         }
       ]
     },

@@ -1,0 +1,32 @@
+{
+  "name": "Automation Rule",
+  "triggers": [
+    {
+      "trigger": "created",
+      "args": {
+        "filter": {
+          "filterExpression": ["and", ["=", ["q/null-or-empty?", ["019fc7f1-04e8-794e-8d70-5f63aaba3980"]], "$where1"]],
+          "params": {"$where1": true}
+        }
+      }
+    }
+  ],
+  "actions": [
+    {
+      "meta": {
+        "name": "Script",
+        "args": [{"id": "script", "type": "script", "name": "Script", "description": "Script code"}]
+      },
+      "action": "script-019f5393-d3c5-713f-9e89-792711114f45",
+      "args": {
+        "script": {
+          "type": "value",
+          "value": "const fibery = context.getService('fibery');\nconst utils = context.getService('utils');\n"
+        }
+      },
+      "id": "5b38537a-bfc1-4087-9f10-96667c66d74b",
+      "ownerId": "5af2db22-b47e-43e7-b8cb-3e77ddc9c3e7",
+      "app": "fibery"
+    }
+  ]
+}

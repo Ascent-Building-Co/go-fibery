@@ -105,6 +105,57 @@ func UpdatedTrigger(fieldIDs ...string) Trigger {
 	return Trigger{Trigger: "updated", Args: map[string]any{"updatedField": fieldIDs}}
 }
 
+// CreatedTrigger builds a "created" Rule trigger (fires when an entity is
+// created). Attach a condition with WithFilter.
+func CreatedTrigger() Trigger { return Trigger{Trigger: "created"} }
+
+// DeletedTrigger builds a "deleted" Rule trigger (fires when an entity is
+// deleted).
+func DeletedTrigger() Trigger { return Trigger{Trigger: "deleted"} }
+
+// WithFilter attaches a raw filter (a {"filterExpression":..., "params":...}
+// object in Fibery's query DSL) to a trigger, returning the modified trigger.
+// The DSL is passed through untyped — build it as nested []any/map[string]any.
+func (t Trigger) WithFilter(filter map[string]any) Trigger {
+	if t.Args == nil {
+		t.Args = map[string]any{}
+	}
+	t.Args["filter"] = filter
+	return t
+}
+
+// ScriptActionID builds the action identifier for a Script action on a database
+// (type): "script-{typeID}". typeID is the id of the database the automation is
+// attached to (the same id passed to CreateRule / CreateButton).
+func ScriptActionID(typeID string) string { return "script-" + typeID }
+
+// ScriptAction builds a Script automation action that runs the given source. Use
+// it in CreateRule/CreateButton Actions, e.g.
+// ScriptAction(typeID, "const fibery = context.getService('fibery'); ...").
+func ScriptAction(typeID, code string) Action {
+	return Action{Action: ScriptActionID(typeID), Args: Args{"script": ValueArg(code)}}
+}
+
+// Script returns the action's script source and true if it carries one (a Script
+// action's args.script value).
+func (a Action) Script() (string, bool) {
+	arg, ok := a.Args["script"]
+	if !ok {
+		return "", false
+	}
+	s, ok := arg.Value.(string)
+	return s, ok
+}
+
+// SetScript sets or replaces the action's script source. Use it in a
+// fetch → edit → UpdateAutomation flow to change an existing Script action.
+func (a *Action) SetScript(code string) {
+	if a.Args == nil {
+		a.Args = Args{}
+	}
+	a.Args["script"] = ValueArg(code)
+}
+
 func forTypePath(kind AutomationKind, typeID string) string {
 	return fmt.Sprintf("/api/automations/%s/for-type/%s", kind, typeID)
 }

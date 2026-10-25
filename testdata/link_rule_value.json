@@ -1,0 +1,10 @@
+{
+  "logicalOperator": "and",
+  "operands": [
+    {
+      "expression": ["019fc7f1-04e8-794e-8d70-5f63aaba3980"],
+      "relationExpression": ["f7845c25-97e4-4e7a-89ba-d0b694c69523"],
+      "operator": "="
+    }
+  ]
+}

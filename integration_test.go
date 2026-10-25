@@ -273,6 +273,71 @@ func TestSchemaMutation(t *testing.T) {
 	assertField(q("Attachments"), func(f *Field) bool { return f.Type == FieldFile && f.Collection() }, "files")
 }
 
+// TestAutoLinkRelation creates a throwaway database with a text field, creates a
+// self-relation auto-linked on that text field matching the related entity's
+// fibery/id (the text→UUID link the UI can't configure — case 3), reads the
+// schema back to confirm the link-rule and read-only meta landed, then deletes
+// the database. Gated on FIBERY_SCHEMA_SPACE.
+func TestAutoLinkRelation(t *testing.T) {
+	c := newIntegrationClient(t)
+	ctx := context.Background()
+	space := mustEnv(t, "FIBERY_SCHEMA_SPACE")
+
+	db := fmt.Sprintf("%s/GoFiberyAutoLink %d", space, time.Now().Unix())
+	q := func(field string) string { return space + "/" + field }
+
+	if err := c.CreateDatabase(ctx, DatabaseSpec{
+		Name:   db,
+		Fields: []FieldSpec{TextField(q("Ref"))},
+	}); err != nil {
+		t.Fatalf("CreateDatabase: %v", err)
+	}
+	t.Logf("created database %q", db)
+	defer func() {
+		if err := c.DeleteType(ctx, db, true, true); err != nil {
+			t.Errorf("DeleteType cleanup: %v", err)
+		}
+	}()
+
+	// Fetch the schema AFTER the DB+Ref exist so match names resolve to ids.
+	schema, err := c.Schema(ctx)
+	if err != nil {
+		t.Fatalf("Schema: %v", err)
+	}
+
+	rel := RelationField(q("Match"), db, ManyToOne, q("MatchedBy"))
+	if err := c.CreateAutoLinkedRelation(ctx, schema, db, rel,
+		[]LinkMatch{{From: q("Ref"), To: "fibery/public-id"}}); err != nil {
+		t.Fatalf("CreateAutoLinkedRelation (text=text): %v", err)
+	}
+	t.Logf("created auto-linked relation %q matching %s = fibery/public-id", q("Match"), q("Ref"))
+
+	schema2, err := c.Schema(ctx)
+	if err != nil {
+		t.Fatalf("Schema readback: %v", err)
+	}
+	tp := schema2.TypeByName(db)
+	if tp == nil {
+		t.Fatalf("database %q missing after auto-link", db)
+	}
+	f := tp.Field(q("Match"))
+	if f == nil {
+		t.Fatalf("relation field %q missing", q("Match"))
+	}
+	if f.Meta["link-rule/link-rule?"] != true {
+		t.Errorf("link-rule flag not set: meta=%v", f.Meta)
+	}
+	if !f.Readonly() {
+		t.Errorf("auto-linked relation should be read-only: meta=%v", f.Meta)
+	}
+	// A valid text=text rule must not be auto-disabled by Fibery.
+	if f.Meta["link-rule/disabled?"] == true {
+		t.Errorf("rule was disabled by Fibery (reason=%v): meta=%v", f.Meta["link-rule/disable-reason"], f.Meta)
+	}
+	t.Logf("readback ok: %s readonly=%v link-rule?=%v disabled=%v",
+		q("Match"), f.Readonly(), f.Meta["link-rule/link-rule?"], f.Meta["link-rule/disabled?"])
+}
+
 // waitSyncIdle polls until the source is no longer IN_PROGRESS (or times out), so
 // each experiment probe starts from a settled state rather than racing a run
 // already in flight.
