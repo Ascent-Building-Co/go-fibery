@@ -193,7 +193,9 @@ type upsertArgs struct {
 }
 
 // UpsertEntities inserts or updates a batch of entities of one type, matching on
-// conflictField (e.g. a unique text field or "fibery/id"). conflictAction is
+// conflictField, which must be a text, integer or date field: Fibery
+// refuses "fibery/id" there
+// (create-or-update-conflict-field-not-supported). conflictAction is
 // ConflictSkipCreate or ConflictUpdateLatest. Uses
 // fibery.entity.batch/create-or-update.
 //
