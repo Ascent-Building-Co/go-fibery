@@ -74,4 +74,15 @@ func TestDatabaseValidate(t *testing.T) {
 	}}).Validate(s); err == nil {
 		t.Error("want error: non-primitive inline field")
 	}
+	// A relation, to itself too, is made with its database.
+	if err := (DatabaseSpec{Name: "Garden/Bed", Fields: []FieldSpec{
+		RelationField("Garden/Parent", "Garden/Bed", ManyToOne, "Garden/Children"), RichTextField("Garden/Notes"),
+	}}).Validate(s); err != nil {
+		t.Errorf("a self-relation and rich text rejected: %v", err)
+	}
+	if err := (DatabaseSpec{Name: "Garden/Bed", Fields: []FieldSpec{
+		RelationField("Garden/Kin", "Garden/Ghost", ManyToOne, "Garden/Back"),
+	}}).Validate(s); err == nil {
+		t.Error("want error: relation target missing")
+	}
 }

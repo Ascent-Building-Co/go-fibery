@@ -93,8 +93,8 @@ func (f FieldSpec) hasOption(name string) bool {
 
 // Validate checks a DatabaseSpec against the live schema: name legality, that the
 // target space exists, that the database does not already exist, and that inlined
-// fields are legal primitives in the right space. Optional; CreateDatabase does
-// not call it.
+// fields are in the right space, none a select, and a relation's target exists
+// or is the database itself. Optional; CreateDatabase does not call it.
 func (s DatabaseSpec) Validate(schema *Schema) error {
 	space, part, ok := splitName(s.Name)
 	if !ok || !validNamePart(part) {
@@ -107,8 +107,13 @@ func (s DatabaseSpec) Validate(schema *Schema) error {
 		return fmt.Errorf("fibery: database %q already exists", s.Name)
 	}
 	for _, f := range s.Fields {
-		if f.kind != kindPrimitive {
-			return fmt.Errorf("fibery: database %q field %q: only primitive fields can be inlined; use AddFields", s.Name, f.Name)
+		switch f.kind {
+		case kindSingleSelect, kindMultiSelect:
+			return fmt.Errorf("fibery: database %q field %q: a select can't be made with its database; use AddFields or EnsureDatabase", s.Name, f.Name)
+		case kindRelation:
+			if f.targetType != s.Name && schema.TypeByName(f.targetType) == nil {
+				return fmt.Errorf("fibery: field %q: relation target database %q not found", f.Name, f.targetType)
+			}
 		}
 		fSpace, fPart, ok := splitName(f.Name)
 		if !ok || !validNamePart(fPart) {

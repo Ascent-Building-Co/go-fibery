@@ -436,3 +436,78 @@ func TestSyncAppFieldExperiment(t *testing.T) {
 	}
 	t.Log("interpretation: any ACCEPTED row without a valid name proves app.name is optional")
 }
+
+// TestEnsureDatabaseLive makes a throwaway database whole with EnsureDatabase
+// (a checkbox, a relation to itself, the rank mixin), reads the schema back,
+// ensures it again to see that nothing more is made, adds one field to the
+// spec, and deletes the database. Gated on FIBERY_SCHEMA_SPACE.
+//
+// It is also where a checkbox's meta is checked against Fibery: that the
+// default of false and required land, and that a null is then refused.
+func TestEnsureDatabaseLive(t *testing.T) {
+	c := newIntegrationClient(t)
+	ctx := context.Background()
+	space := mustEnv(t, "FIBERY_SCHEMA_SPACE")
+	db := fmt.Sprintf("%s/GoFiberyEnsure %d", space, time.Now().Unix())
+	q := func(field string) string { return space + "/" + field }
+	spec := DatabaseSpec{Name: db, Mixins: []string{MixinRank}, Fields: []FieldSpec{
+		TextField(q("Notes")),
+		CheckboxField(q("Done")),
+		LocationField(q("Where")),
+		RelationField(q("Parent"), db, ManyToOne, q("Children")),
+	}}
+
+	plan, err := c.EnsureDatabase(ctx, spec)
+	if err != nil {
+		t.Fatalf("EnsureDatabase: %v", err)
+	}
+	defer func() {
+		if err := c.DeleteType(ctx, db, true, true); err != nil {
+			t.Errorf("DeleteType cleanup: %v", err)
+		}
+	}()
+	if !plan.Create || len(plan.Fields) != 4 {
+		t.Errorf("first plan = %+v", plan)
+	}
+	schema, err := c.Schema(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tp := schema.TypeByName(db)
+	if tp == nil {
+		t.Fatalf("database %q not in schema", db)
+	}
+	for _, name := range []string{q("Notes"), q("Done"), q("Where"), q("Parent"), q("Children"), "fibery/rank"} {
+		if tp.Field(name) == nil {
+			t.Errorf("field %q missing", name)
+		}
+	}
+	if done := tp.Field(q("Done")); done != nil {
+		t.Logf("checkbox meta as Fibery keeps it: %v", done.Meta)
+		if done.Meta["fibery/default-value"] != false || !done.Required() {
+			t.Errorf("checkbox meta = %v, want a default of false and required", done.Meta)
+		}
+	}
+
+	// A record's checkbox is false when nothing is said, and refuses a null.
+	made, err := c.CreateEntity(ctx, db, Entity{q("Name"): "probe"})
+	if err != nil {
+		t.Fatalf("CreateEntity: %v", err)
+	}
+	t.Logf("a new record's checkbox: %v", made[q("Done")])
+	_, err = c.UpdateEntity(ctx, db, Entity{"fibery/id": made["fibery/id"], q("Done"): nil})
+	t.Logf("a null written to the checkbox: %v", err)
+	if err == nil {
+		t.Error("a null was taken by a required checkbox")
+	}
+
+	// Again: nothing is missing, and nothing differs.
+	if plan, err = c.EnsureDatabase(ctx, spec); err != nil || !plan.Empty() || len(plan.Differs) != 0 {
+		t.Errorf("second plan = %+v, %v", plan, err)
+	}
+	// One more field, and one that is there as something else.
+	spec.Fields = append(spec.Fields, DecimalField(q("Budget")), DecimalField(q("Notes")))
+	if plan, err = c.EnsureDatabase(ctx, spec); err != nil || plan.Create || len(plan.Fields) != 1 || len(plan.Differs) != 1 {
+		t.Errorf("third plan = %+v, %v", plan, err)
+	}
+}

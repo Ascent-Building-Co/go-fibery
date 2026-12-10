@@ -114,6 +114,31 @@ Field constructors: `TextField` (with `UIType("email"|"url"|"phone")`), `IntFiel
 `FilesField`. Common options: `Required()`, `ReadOnly()`, `Unique()`, `Title()`,
 `DefaultValue()`, `Describe()`, `WithMeta(key, val)` (escape hatch).
 
+A database is made whole in one request: relations (to itself too), rich text,
+files and `Mixins` go in the same `fibery.schema/batch` as the database, which
+Fibery applies whole or not at all. Only a select can't, since its options are
+entities. `CheckboxField` is false by default and required, as one made in
+Fibery's UI is, so it is never empty.
+
+`EnsureDatabase` makes only what is missing, so it can be called at every start:
+
+```go
+spec := fibery.DatabaseSpec{
+    Name:   "Garden/Bed",
+    Mixins: []string{fibery.MixinRank},
+    Fields: []fibery.FieldSpec{
+        fibery.TextField("Garden/Soil"),
+        fibery.CheckboxField("Garden/Raised"),
+        fibery.RelationField("Garden/Parent", "Garden/Bed", fibery.ManyToOne, "Garden/Children"),
+    },
+}
+plan, err := c.EnsureDatabase(ctx, spec) // reads the schema, makes what it lacks
+// plan.Create, plan.Fields, plan.Mixins: what was made.
+// plan.Differs: fields that are there as another type. They are never changed.
+
+plan, err = spec.Plan(schema) // the same comparison, sending nothing
+```
+
 Admin: `RenameType`, `DeleteType`, `RenameField`, `DeleteField`, `SetFieldMeta`,
 `InstallMixins(map[string][]string{"Garden/Flower": {fibery.MixinRank}})`.
 

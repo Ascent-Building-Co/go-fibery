@@ -229,8 +229,12 @@ func IntField(name string, opts ...FieldOption) FieldSpec {
 func DecimalField(name string, opts ...FieldOption) FieldSpec {
 	return newPrimitive(name, FieldDecimal, opts...)
 }
+
+// CheckboxField is false by default and required, as a checkbox made in
+// Fibery's UI is: one is never empty, and a null written to it is refused.
+// Options given override either.
 func CheckboxField(name string, opts ...FieldOption) FieldSpec {
-	return newPrimitive(name, FieldBool, opts...)
+	return newPrimitive(name, FieldBool, append([]FieldOption{DefaultValue(false), Required()}, opts...)...)
 }
 func DateField(name string, opts ...FieldOption) FieldSpec {
 	return newPrimitive(name, FieldDate, opts...)
@@ -498,8 +502,10 @@ func (c *Client) AddFields(ctx context.Context, holderType string, fields ...Fie
 
 // DatabaseSpec describes a database (type) to create. Name is fully qualified
 // "Space/Database"; the space must already exist. Fields are extra fields created
-// alongside the database (primitive-only inline — add select/relation fields
-// afterwards with AddFields).
+// with the database, in the same schema batch: primitives inline, and relations
+// (to itself too), rich text and files after it. A select's options are
+// entities, which no schema batch makes: add one afterwards with AddFields, or
+// use EnsureDatabase. Mixins (MixinRank) are installed in the same batch.
 //
 // The required base fields (Name/title, fibery/id, fibery/public-id, creation and
 // modification dates) are added automatically by CreateDatabase — do not list
@@ -510,6 +516,7 @@ type DatabaseSpec struct {
 	Icon   string
 	Color  string
 	Fields []FieldSpec
+	Mixins []string
 }
 
 // systemFields returns the base fields a schema.type/create must include. Fibery
@@ -525,10 +532,12 @@ func systemFields(space string) []map[string]any {
 	}
 }
 
-func (s DatabaseSpec) createCommand() (Command, error) {
+// createCommands renders the schema.type/create for the database, and after
+// it the commands a schema batch needs for what can't be inlined.
+func (s DatabaseSpec) createCommands() (create Command, after []Command, err error) {
 	space, _, ok := splitName(s.Name)
 	if !ok {
-		return Command{}, fmt.Errorf("fibery: database name %q must be \"Space/Database\"", s.Name)
+		return Command{}, nil, fmt.Errorf("fibery: database name %q must be \"Space/Database\"", s.Name)
 	}
 	meta := map[string]any{"fibery/domain?": true}
 	if s.Color != "" {
@@ -539,16 +548,24 @@ func (s DatabaseSpec) createCommand() (Command, error) {
 	}
 	fields := systemFields(space)
 	for _, f := range s.Fields {
-		if f.kind != kindPrimitive {
-			return Command{}, fmt.Errorf("fibery: database %q field %q: only primitive fields can be inlined; use AddFields", s.Name, f.Name)
+		switch f.kind {
+		case kindPrimitive:
+			fields = append(fields, f.fieldObject())
+		case kindSingleSelect, kindMultiSelect:
+			return Command{}, nil, fmt.Errorf("fibery: database %q field %q: a select can't be made with its database; use AddFields or EnsureDatabase", s.Name, f.Name)
+		default:
+			pre, _, _, err := f.expand(s.Name)
+			if err != nil {
+				return Command{}, nil, err
+			}
+			after = append(after, pre...)
 		}
-		fields = append(fields, f.fieldObject())
 	}
 	return Command{Command: CmdTypeCreate, Args: map[string]any{
 		"fibery/name":   s.Name,
 		"fibery/meta":   meta,
 		"fibery/fields": fields,
-	}}, nil
+	}}, after, nil
 }
 
 // Built-in mixin ids for InstallMixins.
@@ -599,15 +616,34 @@ func (c *Client) CreateDatabase(ctx context.Context, spec DatabaseSpec) error {
 	return c.CreateDatabases(ctx, spec)
 }
 
-// CreateDatabases creates one or more databases in a single fibery.schema/batch.
+// CreateDatabases creates one or more databases in a single fibery.schema/batch,
+// which Fibery applies whole or not at all: every database first, then their
+// relations and other fields, then their mixins.
 func (c *Client) CreateDatabases(ctx context.Context, specs ...DatabaseSpec) error {
-	cmds := make([]Command, 0, len(specs))
-	for _, s := range specs {
-		cmd, err := s.createCommand()
-		if err != nil {
-			return err
-		}
-		cmds = append(cmds, cmd)
+	cmds, err := createDatabaseCommands(specs...)
+	if err != nil {
+		return err
 	}
 	return c.SchemaBatch(ctx, cmds...)
+}
+
+func createDatabaseCommands(specs ...DatabaseSpec) ([]Command, error) {
+	cmds := make([]Command, 0, len(specs))
+	var after []Command
+	mixins := map[string][]string{}
+	for _, s := range specs {
+		create, more, err := s.createCommands()
+		if err != nil {
+			return nil, err
+		}
+		cmds, after = append(cmds, create), append(after, more...)
+		if len(s.Mixins) > 0 {
+			mixins[s.Name] = s.Mixins
+		}
+	}
+	cmds = append(cmds, after...)
+	if len(mixins) > 0 {
+		cmds = append(cmds, Command{Command: CmdInstallMixins, Args: map[string]any{"types": mixins}})
+	}
+	return cmds, nil
 }
