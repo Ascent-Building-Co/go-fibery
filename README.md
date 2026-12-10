@@ -4,7 +4,7 @@ A Go SDK for the [Fibery.io](https://fibery.io) HTTP API.
 
 It implements the documented core API — **Schema, Entities, Views, Webhooks, and
 History** — plus undocumented-but-observable endpoints for **Automation Rules &
-Buttons** and triggering **External Integration syncs**. Endpoints that are not
+Buttons**, triggering **External Integration syncs**, and the **trash**. Endpoints that are not
 part of Fibery's public API are marked clearly in their doc comments and may
 change without notice.
 
@@ -208,6 +208,16 @@ page, err := c.SearchHistory(ctx, fibery.HistorySearch{
 // Or follow the cursor to the end:
 all, err := c.SearchHistoryAll(ctx, fibery.HistorySearch{Limit: 50})
 ```
+
+### Trash (undocumented)
+
+```go
+del, err := c.TrashedEntity(ctx, entityID) // fibery.ErrNotInTrash if it holds none
+err = c.Undelete(ctx, *del)                // the entity is back as it was
+```
+
+These are the addresses Fibery's own trash page calls, not part of its public
+API. An entity created under a deleted entity's id takes its place in the trash.
 
 ## Views
 
