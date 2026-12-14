@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 // TrashedEntity asks the trash for one entity's delete and returns it.
@@ -87,5 +88,69 @@ func TestUndelete(t *testing.T) {
 	sent = ""
 	if err := c.Undelete(context.Background()); err != nil || sent != "" {
 		t.Errorf("nothing to undelete: %v, sent %q", err, sent)
+	}
+}
+
+// Trashed pages through one type's deletes, newest first, and stops at the
+// first that is older than since: the trash takes no date to filter by.
+func TestTrashed(t *testing.T) {
+	var asked []map[string]any
+	pages := map[string]string{
+		"": `{"items":[
+			{"id":"9","action":"fibery.entity/delete","date":"2026-12-14T10:00:00.000Z","type":{"id":"t1"},"entity":{"id":"e9"}},
+			{"id":"8","action":"fibery.entity/delete","date":"2026-12-14T09:00:00.000Z","type":{"id":"other"},"entity":{"id":"e8"}}],
+			"nextPage":{"hasNext":true,"sinceItem":"8"}}`,
+		"8": `{"items":[
+			{"id":"7","action":"fibery.entity/delete","date":"2026-12-14T08:00:00.000Z","type":{"id":"t1"},"entity":{"id":"e7"}},
+			{"id":"6","action":"fibery.entity/delete","date":"2026-12-14T07:00:00.000Z","type":{"id":"t1"},"entity":{"id":"e6"}}],
+			"nextPage":{"hasNext":true,"sinceItem":"6"}}`,
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req map[string]any
+		body, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(body, &req)
+		asked = append(asked, req)
+		page, _ := req["page"].(map[string]any)
+		since, _ := page["sinceItem"].(string)
+		answer, ok := pages[since]
+		if !ok || r.URL.Path != "/api/history/v2/trash-bin" {
+			t.Errorf("asked %s for page %q", r.URL.Path, since)
+		}
+		_, _ = w.Write([]byte(answer))
+	}))
+	defer srv.Close()
+	c := New("x", "secret", WithBaseURL(srv.URL))
+
+	since := time.Date(2026, 12, 14, 8, 0, 0, 0, time.UTC)
+	got, err := c.Trashed(context.Background(), "t1", since)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The delete at since is in; the older one ends the reading, so the
+	// page after it is never asked for; another type's is left out.
+	if len(got) != 2 || got[0].Entity.ID != "e9" || got[1].Entity.ID != "e7" || len(asked) != 2 {
+		t.Fatalf("got %+v from %d requests", got, len(asked))
+	}
+	where, _ := asked[0]["where"].([]any)
+	clause, _ := where[0].(map[string]any)
+	ids, _ := clause["value"].([]any)
+	if len(where) != 1 || clause["field"] != "typeId" || clause["operator"] != "in" || len(ids) != 1 || ids[0] != "t1" || asked[0]["flags"] == nil || asked[0]["page"] != nil {
+		t.Errorf("asked %v", asked[0])
+	}
+
+	// With no older delete the last page ends it.
+	pages["8"] = `{"items":[{"id":"7","action":"fibery.entity/delete","date":"2026-12-14T08:00:00.000Z","type":{"id":"t1"},"entity":{"id":"e7"}}],"nextPage":{"hasNext":false,"sinceItem":""}}`
+	if got, err := c.Trashed(context.Background(), "t1", time.Time{}); err != nil || len(got) != 2 {
+		t.Errorf("to the end: %+v, %v", got, err)
+	}
+	// A date that can't be read is no reason to stop or to go on: an error.
+	pages[""] = `{"items":[{"id":"9","action":"fibery.entity/delete","date":"yesterday","type":{"id":"t1"},"entity":{"id":"e9"}}]}`
+	if _, err := c.Trashed(context.Background(), "t1", since); err == nil {
+		t.Error("an unreadable date: no error")
+	}
+	// A page that says there is more and names the same place is an end.
+	pages[""] = `{"items":[],"nextPage":{"hasNext":true,"sinceItem":""}}`
+	if got, err := c.Trashed(context.Background(), "t1", since); err != nil || len(got) != 0 {
+		t.Errorf("a page that goes nowhere: %+v, %v", got, err)
 	}
 }

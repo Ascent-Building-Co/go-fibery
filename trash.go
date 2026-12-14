@@ -3,6 +3,8 @@ package fibery
 import (
 	"context"
 	"errors"
+	"fmt"
+	"time"
 )
 
 // The trash and its undelete are NOT part of Fibery's public API. They are
@@ -62,3 +64,48 @@ func (c *Client) Undelete(ctx context.Context, deletes ...HistoryChange) error {
 	}
 	return c.do(ctx, "POST", undeletePath, req, nil)
 }
+
+// Trashed returns the deletes of one type's entities made at or after
+// since that the trash still holds, newest first: an entity restored since
+// has none. typeID is the type's fibery/id. The trash takes a date as a
+// filter and applies none, so the pages are read from the newest until
+// one holds a delete older than since. Undocumented: see trashPath.
+func (c *Client) Trashed(ctx context.Context, typeID string, since time.Time) ([]HistoryChange, error) {
+	type page struct {
+		SinceItem string `json:"sinceItem"`
+	}
+	req := struct {
+		Where []HistoryFilter `json:"where"`
+		Limit int             `json:"limit"`
+		Flags struct{}        `json:"flags"`
+		Page  *page           `json:"page,omitempty"`
+	}{Where: []HistoryFilter{{Field: "typeId", Operator: "in", Value: []string{typeID}}}, Limit: trashPageSize}
+	var found []HistoryChange
+	for {
+		var out HistoryPage
+		if err := c.do(ctx, "POST", trashPath, req, &out); err != nil {
+			return nil, err
+		}
+		for _, item := range out.Items {
+			at, err := time.Parse(time.RFC3339Nano, item.Date)
+			if err != nil {
+				return nil, fmt.Errorf("fibery: the trash gave a delete of %s the date %q: %w", item.Entity.ID, item.Date, err)
+			}
+			if at.Before(since) {
+				return found, nil
+			}
+			if item.Type.ID == typeID {
+				found = append(found, item)
+			}
+		}
+		next := out.NextPage.SinceItem
+		if !out.NextPage.HasNext || next == "" || (req.Page != nil && next == req.Page.SinceItem) {
+			return found, nil
+		}
+		req.Page = &page{SinceItem: next}
+	}
+}
+
+// trashPageSize is how many deletes a page of the trash is asked for: what
+// Fibery's own trash page asks.
+const trashPageSize = 50
