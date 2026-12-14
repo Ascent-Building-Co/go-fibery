@@ -212,6 +212,22 @@ err := spec.Validate(schema)
 err := fibery.TextField("Garden/X").Validate(schema, "Garden/Flower")
 ```
 
+## Access
+
+What the token's user may do in a database. The command is named in
+Fibery's docs with no answer shown; the shape is as read from a workspace:
+
+```go
+me, err := c.Me(ctx) // the id of the token's user
+sources, err := c.CapabilitySources(ctx, "Garden/Flower") // by user id
+caps := fibery.Capabilities(sources[me]) // "entity.read", "entity.update", ...
+ok := slices.Contains(caps, fibery.CapUpdate)
+```
+
+Each user has several sources: one carries the capabilities, the others
+say how the access came about (a group and its access template). A
+database that isn't there answers with no users and no error.
+
 ## Entities
 
 Entities are dynamic maps (`fibery.Entity = map[string]any`) keyed by
@@ -287,6 +303,19 @@ err = c.DeleteWebhook(ctx, wh.ID)
 
 // Parse an incoming delivery in your own handler:
 payload, err := fibery.ParseWebhookPayload(bodyBytes)
+```
+
+A listing carries each webhook's latest deliveries, 50 at most, as
+`Runs`: the status the receiver answered, how long it took and when.
+Fibery does not send a refused delivery again, so a run that `Failed()`
+is a change the receiver never took:
+
+```go
+for _, wh := range hooks {
+    for _, run := range wh.Runs {
+        if run.Failed() { /* run.HTTPStatus at run.RequestTime */ }
+    }
+}
 ```
 
 To recognize your own writes when their webhook arrives, give the requests a

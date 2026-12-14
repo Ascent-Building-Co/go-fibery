@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
+	"time"
 )
 
 // webhooksPath is the v2 webhooks management endpoint. Managing webhooks requires
@@ -11,18 +13,60 @@ import (
 const webhooksPath = "/api/webhooks/v2"
 
 // Webhook is a registered webhook. Type is the database ("Space/Database") whose
-// entity changes trigger delivery. Runs carries the latest runs as returned by
-// the API (shape left raw); decode it when needed.
+// entity changes trigger delivery. Runs are its latest deliveries, 50 at most,
+// as a listing gives them.
 //
 // ID and Version are numbers. The docs show Version as a string ("2"), which
 // json.Number also accepts.
 type Webhook struct {
-	ID      json.Number     `json:"id,omitempty"`
-	URL     string          `json:"url"`
-	Type    string          `json:"type"`
-	State   string          `json:"state,omitempty"`
-	Version json.Number     `json:"version,omitempty"`
-	Runs    json.RawMessage `json:"runs,omitempty"`
+	ID      json.Number  `json:"id,omitempty"`
+	URL     string       `json:"url"`
+	Type    string       `json:"type"`
+	State   string       `json:"state,omitempty"`
+	Version json.Number  `json:"version,omitempty"`
+	Runs    []WebhookRun `json:"runs,omitempty"`
+}
+
+// WebhookRun is one delivery of a webhook: what the receiver answered, how
+// long it took and when it was sent. Fibery does not send a refused delivery
+// again, so a run that failed is a change the receiver never took.
+//
+// The docs name the three fields and not their types. Each is read whether
+// it comes as a number or in a string, and one that can't be read is zero.
+type WebhookRun struct {
+	HTTPStatus  int       // the receiver's answer, 0 if there was none
+	ElapsedTime float64   // as Fibery gives it
+	RequestTime time.Time // zero if Fibery gave none that could be read
+}
+
+// Failed reports whether the receiver did not take the delivery: it
+// answered with anything but a 2xx status, or not at all.
+func (r WebhookRun) Failed() bool { return r.HTTPStatus < 200 || r.HTTPStatus > 299 }
+
+func (r *WebhookRun) UnmarshalJSON(b []byte) error {
+	var raw struct {
+		HTTPStatus  any `json:"http_status"`
+		ElapsedTime any `json:"elapsed_time"`
+		RequestTime any `json:"request_time"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	number := func(v any) float64 {
+		switch v := v.(type) {
+		case float64:
+			return v
+		case string:
+			f, _ := strconv.ParseFloat(v, 64)
+			return f
+		}
+		return 0
+	}
+	*r = WebhookRun{HTTPStatus: int(number(raw.HTTPStatus)), ElapsedTime: number(raw.ElapsedTime)}
+	if s, ok := raw.RequestTime.(string); ok {
+		r.RequestTime, _ = time.Parse(time.RFC3339, s)
+	}
+	return nil
 }
 
 // ListWebhooks returns all webhooks (each including its latest runs).
