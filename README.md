@@ -142,6 +142,29 @@ plan, err = spec.Plan(schema) // the same comparison, sending nothing
 Admin: `RenameType`, `DeleteType`, `RenameField`, `DeleteField`, `SetFieldMeta`,
 `InstallMixins(map[string][]string{"Garden/Flower": {fibery.MixinRank}})`.
 
+### Formula fields (undocumented)
+
+```go
+// A formula field: the expression is Fibery's query DSL, with literals as params.
+err = c.CreateFormulaField(ctx, "Garden/Flower", "Garden/Loud Name", fibery.FieldText,
+    fibery.Formula{
+        Expression: []any{"q/concat", []any{"Garden/Name"}, "$formulaParam1"},
+        Params:     map[string]any{"$formulaParam1": "!"},
+    }, fibery.Describe("the name, louder"))
+
+// Reading one back: nil for a field that is not a formula.
+schema, _ := c.Schema(ctx)
+f := schema.TypeByName("Garden/Flower").Field("Garden/Loud Name")
+formula, lookup := f.Formula(), f.Lookup()
+```
+
+Fibery's schema commands refuse a formula, so this posts to the address the
+web app uses (`/api/field-creator/field`), which is not part of the public API.
+An expression may name fields by name; the schema gives it back in field ids.
+Fibery does not check the expression against the field's type: a mismatch
+leaves the field empty. The surest way to an expression is to make the formula
+by hand once and read it with `Field.Formula`. Delete one with `DeleteField`.
+
 ### Auto-linked relations (link rules)
 
 A relation can be made **auto-linked**: Fibery keeps it in sync by matching field
