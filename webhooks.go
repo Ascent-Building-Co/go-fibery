@@ -31,12 +31,20 @@ type Webhook struct {
 // long it took and when it was sent. Fibery does not send a refused delivery
 // again, so a run that failed is a change the receiver never took.
 //
-// The docs name the three fields and not their types. Each is read whether
-// it comes as a number or in a string, and one that can't be read is zero.
+// The docs name three of the fields and not their types. As read from a
+// workspace on 2026-12-14: http_status is a number, null when there was no
+// answer; elapsed_time is milliseconds in a string; request_time is RFC
+// 3339; and error holds Fibery's words for a delivery that failed. Each
+// number is read whether it comes as one or in a string, and a field that
+// can't be read is zero. A listing gives the runs oldest first.
+//
+// Fibery tries a delivery that got no answer again, more slowly each time,
+// and each try is a run. A reply of more than 2,000 bytes counts as none.
 type WebhookRun struct {
 	HTTPStatus  int       // the receiver's answer, 0 if there was none
-	ElapsedTime float64   // as Fibery gives it
+	ElapsedTime float64   // milliseconds
 	RequestTime time.Time // zero if Fibery gave none that could be read
+	Error       string    // why the delivery failed, "" if it didn't
 }
 
 // Failed reports whether the receiver did not take the delivery: it
@@ -48,6 +56,7 @@ func (r *WebhookRun) UnmarshalJSON(b []byte) error {
 		HTTPStatus  any `json:"http_status"`
 		ElapsedTime any `json:"elapsed_time"`
 		RequestTime any `json:"request_time"`
+		Error       any `json:"error"`
 	}
 	if err := json.Unmarshal(b, &raw); err != nil {
 		return err
@@ -66,6 +75,7 @@ func (r *WebhookRun) UnmarshalJSON(b []byte) error {
 	if s, ok := raw.RequestTime.(string); ok {
 		r.RequestTime, _ = time.Parse(time.RFC3339, s)
 	}
+	r.Error, _ = raw.Error.(string)
 	return nil
 }
 

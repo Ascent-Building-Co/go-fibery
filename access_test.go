@@ -90,7 +90,7 @@ func TestWebhookRuns(t *testing.T) {
 		_, _ = w.Write([]byte(`[{"id":7,"url":"https://x/hook","type":"Garden/Flower","state":"active","runs":[
 			{"http_status":"500","elapsed_time":"0.25","request_time":"2026-12-13T10:00:00.000Z"},
 			{"http_status":200,"elapsed_time":12,"request_time":"2026-12-13T09:00:00Z"},
-			{"http_status":null,"elapsed_time":null,"request_time":"not a time"}]},
+			{"http_status":null,"elapsed_time":"19","request_time":"not a time","error":"Web hook trigger failed."}]},
 			{"id":8,"url":"https://y/hook","type":"Garden/Seed"}]`))
 	}))
 	defer srv.Close()
@@ -105,7 +105,7 @@ func TestWebhookRuns(t *testing.T) {
 	if runs[1].HTTPStatus != 200 || runs[1].ElapsedTime != 12 || runs[1].RequestTime.Hour() != 9 {
 		t.Errorf("second run %+v", runs[1])
 	}
-	if runs[2].HTTPStatus != 0 || !runs[2].RequestTime.IsZero() {
+	if runs[2].HTTPStatus != 0 || !runs[2].RequestTime.IsZero() || runs[2].ElapsedTime != 19 || runs[2].Error != "Web hook trigger failed." || runs[0].Error != "" {
 		t.Errorf("a run with nothing readable: %+v", runs[2])
 	}
 	if runs[0].Failed() != true || runs[1].Failed() != false || runs[2].Failed() != true {
