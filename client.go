@@ -32,6 +32,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/oauth2"
@@ -47,6 +48,9 @@ type Client struct {
 	limiter    RateLimiter   // paces every request (nil = none)
 	delay      time.Duration // fixed pause before each request (0 = none)
 	maxRetries int           // retries on 429/5xx/transport errors
+	// graphQLFields is what GraphQL calls each database of a space,
+	// once asked.
+	graphQLFields sync.Map
 }
 
 // RateLimiter paces requests: Wait blocks until the next request may go, or ctx

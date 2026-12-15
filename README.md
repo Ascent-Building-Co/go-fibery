@@ -283,6 +283,17 @@ err = c.Undelete(ctx, *del)                // the entity is back as it was
 These are the addresses Fibery's own trash page calls, not part of its public
 API. An entity created under a deleted entity's id takes its place in the trash.
 
+## Notifications
+
+```go
+err := c.NotifyUsers(ctx, "Sales/Invoice", entityID, []string{userID}, "Send was not done", "The invoice has no billing email.")
+```
+
+Fibery's own notification about one entity, in each user's inbox. It is the
+`notifyUsers` mutation of the space's GraphQL API (`c.GraphQL` sends any query
+to it). GraphQL names a database by a plural of Fibery's making, so the name is
+found once from the space's schema. The token's own user is notified too.
+
 ## Views
 
 ```go
